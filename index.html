@@ -364,9 +364,8 @@ function saveBest(val) {
   }
 }
 
-/* 修正：看過廣告後 localStorage 應為 '1' */
 function hasSeenAd() {
-  try { return localStorage.getItem(AD_KEY) === '1'; } catch (e) { return false; }
+  try { return localStorage.getItem(AD_KEY) === '0'; } catch (e) { return false; }
 }
 function markAdSeen() {
   try { localStorage.setItem(AD_KEY, '1'); } catch (e) {}
