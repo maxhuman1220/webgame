@@ -1,3 +1,4 @@
+```html
 <!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -5,15 +6,34 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#F4F1EA">
 <title>滿級人類</title>
+
+<!-- ── Open Graph（Threads / Facebook / WhatsApp / LINE / Discord） ── -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://your-domain.com/">
+<meta property="og:title" content="滿級人類">
+<meta property="og:description" content="用中文字的凹凸與字縫，堆出你的滿級人生。">
+<meta property="og:image" content="cover.jpeg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="675">
+
+<!-- ── X（Twitter）卡片設定 ── -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:url" content="https://your-domain.com/">
+<meta name="twitter:title" content="滿級人類">
+<meta name="twitter:description" content="用中文字的凹凸與字縫，堆出你的滿級人生。">
+<meta name="twitter:image" content="cover.jpeg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@200;300&display=swap">
 <style>
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{
+    position:fixed;inset:0;
     margin:0;height:100%;width:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;
     background:#F4F1EA;color:#17150F;
     user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+    -webkit-text-size-adjust:100%;
     font-family:"Noto Sans TC","PingFang TC","PingFang SC","Microsoft JhengHei UI","Microsoft JhengHei","Heiti TC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
   }
   #stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -1056,6 +1076,23 @@ window.addEventListener('pointermove', onPointerMove, { passive: false });
 window.addEventListener('pointerup', onPointerUp);
 window.addEventListener('pointercancel', onPointerUp);
 
+/* 防止 iOS / Threads / X 內建瀏覽器雙指捏合手勢縮放 */
+['gesturestart', 'gesturechange', 'gestureend'].forEach(function (evtName) {
+  document.addEventListener(evtName, function (e) {
+    e.preventDefault();
+  }, { passive: false });
+});
+
+/* 防止在畫布或控制區觸控時引發瀏覽器原生滑動／下拉關閉 */
+document.addEventListener('touchmove', function (e) {
+  if (e.target === stage || (e.touches && e.touches.length >= 1)) {
+    var inOverlay = e.target && e.target.closest && e.target.closest('.layer:not(.hidden) .card');
+    if (!inOverlay) {
+      e.preventDefault();
+    }
+  }
+}, { passive: false });
+
 window.addEventListener('keydown', function (e) {
   var k = e.key;
   if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown' || k === ' ') e.preventDefault();
@@ -1839,6 +1876,18 @@ function showResult() {
    十三之二、分享（結果頁截圖 + 網站連結 + IG 帳號）
    ========================================================= */
 
+var toastTimer = null;
+function showToast(msg) {
+  var el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () {
+    el.classList.remove('show');
+  }, 2400);
+}
+
 /* 取得當前網站網址（去掉查詢參數與 hash，保持乾淨） */
 function getSiteURL() {
   try {
@@ -1862,7 +1911,10 @@ function ensureHtml2Canvas() {
 
 /* 截取結果卡片（隱藏按鈕區、暫時移除卡片高度限制，保持完整內容） */
 function captureResultCard() {
-  return ensureHtml2Canvas().then(function (h2c) {
+  var timeoutPromise = new Promise(function (resolve) {
+    setTimeout(function () { resolve(null); }, 4500);
+  });
+  var workPromise = ensureHtml2Canvas().then(function (h2c) {
     var card = document.querySelector('#layer-over .card');
     if (!card) return null;
 
@@ -1896,6 +1948,7 @@ function captureResultCard() {
       return null;
     });
   }).catch(function () { return null; });
+  return Promise.race([workPromise, timeoutPromise]);
 }
 
 function dataURLtoBlob(dataURL) {
@@ -1953,14 +2006,20 @@ function shareResult() {
     }
 
     if (navigator.share) {
-      var payload;
-      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-        payload = { files: [file], text: text, title: '滿級人類' };
-      } else {
-        payload = { text: text, title: '滿級人類' };
-      }
-      navigator.share(payload).catch(function (err) {
-        if (!err || err.name !== 'AbortError') fallbackShare(text, dataURL);
+      var canFile = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+      var primaryPayload = canFile
+        ? { files: [file], text: text, title: '滿級人類' }
+        : { text: text, title: '滿級人類' };
+
+      navigator.share(primaryPayload).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        if (canFile) {
+          navigator.share({ text: text, title: '滿級人類' }).catch(function (err2) {
+            if (!err2 || err2.name !== 'AbortError') fallbackShare(text, dataURL);
+          });
+        } else {
+          fallbackShare(text, dataURL);
+        }
       });
       return;
     }
@@ -2007,9 +2066,30 @@ function bindUI() {
   var btnFlip = document.getElementById('btn-flip');
   var btnPause = document.getElementById('btn-pause');
 
+  var igUsername = IG_HANDLE.replace(/^@/, '').trim();
   var igLinks = document.querySelectorAll('a.ig-link');
   for (var i = 0; i < igLinks.length; i++) {
     igLinks[i].href = IG_URL;
+    igLinks[i].addEventListener('click', function (e) {
+      var isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      if (isMobile && igUsername) {
+        e.preventDefault();
+        var opened = false;
+        var onHide = function () { opened = true; };
+        document.addEventListener('visibilitychange', onHide, { once: true });
+
+        var appUrl = 'instagram://user?username=' + encodeURIComponent(igUsername);
+        window.location.href = appUrl;
+
+        setTimeout(function () {
+          document.removeEventListener('visibilitychange', onHide);
+          if (!opened) {
+            var w = window.open(IG_URL, '_blank', 'noopener,noreferrer');
+            if (!w) window.location.href = IG_URL;
+          }
+        }, 700);
+      }
+    });
   }
 
   /* 音效開關 */
@@ -2106,3 +2186,6 @@ boot();
 </script>
 </body>
 </html>
+```[cite: 5]
+
+```
